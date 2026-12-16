@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Smart Storage Manager finds duplicate and similar files on your device. Everything runs locally in your browser.">
+  <title>Smart Storage Manager — find duplicate &amp; similar files</title>
+
+  <!-- Apply the saved theme before the page paints to avoid a flash. -->
+  <script>
+    try {
+      const saved = localStorage.getItem('ssm-theme');
+      if (saved === 'light' || saved === 'dark') {
+        document.documentElement.dataset.theme = saved;
+      } else if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
+        document.documentElement.dataset.theme = 'dark';
+      }
+    } catch (_) { /* localStorage may be unavailable */ }
+  </script>
+
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="#" aria-label="Smart Storage Manager home">
+        <span class="brand-mark" aria-hidden="true">S</span>
+        <span>Smart Storage Manager</span>
+      </a>
+      <div class="topbar-actions">
+        <span class="local-chip"><span class="local-dot" aria-hidden="true"></span> 100% local</span>
+        <button id="themeToggle" class="icon-btn" type="button" aria-label="Switch to dark mode" title="Switch theme">🌙</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- Hero / scan controls -->
+    <section class="hero" aria-labelledby="heroTitle">
+      <div class="hero-copy">
+        <span class="eyebrow">Local-first cleanup</span>
+        <h1 id="heroTitle">Keep the best copy.<br>Clear out the rest.</h1>
+        <p class="lead">
+          Scan a folder for exact duplicates, similar photos, and overlapping PDFs.
+          Nothing is uploaded — hashing and previews happen entirely in this tab.
+        </p>
+
+        <div class="hero-actions">
+          <button id="pickFolderBtn" class="btn btn-primary" type="button">
+            <span aria-hidden="true">📁</span> Choose a folder
+          </button>
+          <button id="sampleBtn" class="btn btn-secondary" type="button">
+            <span aria-hidden="true">✨</span> Try sample folder
+          </button>
+        </div>
+
+        <!-- Fallback for browsers without the File System Access API. -->
+        <input id="folderInput" type="file" webkitdirectory multiple hidden>
+
+        <p id="browserHint" class="hint"></p>
+
+        <div id="progressPanel" class="panel progress-panel" hidden aria-live="polite">
+          <div class="progress-head">
+            <span id="progressLabel">Preparing…</span>
+            <span id="progressPercent">0%</span>
+          </div>
+          <div class="progress-track">
+            <div id="progressFill" class="progress-fill"></div>
+          </div>
+          <p class="progress-note">Large folders can take a while. Keep this tab open.</p>
+        </div>
+      </div>
+
+      <aside class="hero-aside" aria-label="Privacy and features">
+        <div class="privacy-card">
+          <span class="privacy-icon" aria-hidden="true">🔒</span>
+          <div>
+            <strong>Nothing leaves this device.</strong>
+            <p>No uploads, no accounts, no analytics. Files are read from the folder you choose and processed locally.</p>
+          </div>
+        </div>
+        <ul class="feature-list">
+          <li><span aria-hidden="true">🔎</span> SHA-256 exact duplicate matching</li>
+          <li><span aria-hidden="true">🖼️</span> Perceptual photo similarity (dHash)</li>
+          <li><span aria-hidden="true">📄</span> PDF version detection by name &amp; size</li>
+          <li><span aria-hidden="true">✅</span> Review every file before deleting</li>
+        </ul>
+      </aside>
+    </section>
+
+    <!-- Storage analysis -->
+    <section id="analysisSection" hidden aria-labelledby="analysisTitle">
+      <div class="section-head">
+        <div>
+          <span class="section-kicker">Storage analysis</span>
+          <h2 id="analysisTitle">What is using the space</h2>
+          <p id="scanLabel" class="section-sub"></p>
+        </div>
+      </div>
+
+      <div id="stats" class="stats"></div>
+
+      <div class="panel category-panel">
+        <div class="panel-head">
+          <h3>Space by category</h3>
+          <span class="muted">Hover a segment for details</span>
+        </div>
+        <div id="categoryBar" class="category-bar" role="img" aria-label="Space used per category"></div>
+        <div id="categoryLegend" class="legend"></div>
+      </div>
+
+      <div class="panel files-panel">
+        <div class="panel-head">
+          <h3>Files</h3>
+          <span id="fileCountLabel" class="muted"></span>
+        </div>
+        <div class="table-wrap">
+          <table class="file-table">
+            <caption class="sr-only">All scanned files with category, size, modified date, and image dimensions</caption>
+            <thead>
+              <tr>
+                <th scope="col">Name</th>
+                <th scope="col">Type</th>
+                <th scope="col" class="num">Size</th>
+                <th scope="col">Modified</th>
+                <th scope="col">Dimensions</th>
+              </tr>
+            </thead>
+            <tbody id="fileTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- Duplicate and similar matches -->
+    <section id="duplicatesSection" hidden aria-labelledby="duplicatesTitle">
+      <div class="section-head dupe-head">
+        <div>
+          <span class="section-kicker">Duplicates &amp; versions</span>
+          <h2 id="duplicatesTitle">Copies worth clearing</h2>
+          <p class="section-sub">Each group suggests one copy to keep and pre-selects the rest.</p>
+        </div>
+        <div class="dupe-toolbar">
+          <span id="selectionSummary" class="selection-summary" aria-live="polite"></span>
+          <button id="reviewBtn" class="btn btn-primary" type="button" disabled>Review &amp; delete</button>
+        </div>
+      </div>
+
+      <div id="groups" class="groups"></div>
+      <div id="noGroups" class="panel no-groups" hidden>
+        <span class="no-groups-icon" aria-hidden="true">🎉</span>
+        <div>
+          <h3>No duplicates or close matches found</h3>
+          <p class="muted">Everything in this folder looks distinct — no space to reclaim here.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Shown after everything has been removed -->
+    <section id="emptySection" class="panel empty-state" hidden>
+      <span class="empty-icon" aria-hidden="true">🗂️</span>
+      <h2>No files left in this view</h2>
+      <p class="muted">Choose another folder above, or run the sample folder again to explore the app.</p>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <p>Smart Storage Manager runs in your browser. Files are never uploaded.</p>
+    <p class="muted">Tip: Chrome or Edge can delete files directly; other browsers give you a delete list to download.</p>
+  </footer>
+
+  <!-- Confirmation dialog: every file is listed with a preview before deletion. -->
+  <dialog id="confirmDialog" aria-labelledby="confirmTitle">
+    <div class="dialog-inner">
+      <div class="dialog-head">
+        <div>
+          <span class="section-kicker">Final check</span>
+          <h2 id="confirmTitle">Delete files?</h2>
+        </div>
+        <button id="closeDialogBtn" class="icon-btn" type="button" aria-label="Close dialog">✕</button>
+      </div>
+
+      <p id="confirmIntro" class="dialog-intro"></p>
+      <div id="confirmWarning" class="dialog-warning" hidden></div>
+      <div id="confirmList" class="confirm-list"></div>
+
+      <label class="ack">
+        <input id="confirmAck" type="checkbox">
+        <span id="confirmAckText">I understand these files will be permanently deleted.</span>
+      </label>
+
+      <div class="dialog-actions">
+        <button id="cancelDeleteBtn" class="btn btn-secondary" type="button">Cancel</button>
+        <button id="confirmDeleteBtn" class="btn btn-danger" type="button" disabled>Delete permanently</button>
+      </div>
+    </div>
+  </dialog>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
